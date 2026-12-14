@@ -9,6 +9,8 @@ Office Open XML document templating library for Elixir. Generate customized Word
 - **Conditional Sections** - Show/hide content with `{{if condition}}...{{endif}}`
 - **Dynamic Tables** - Auto-generate table rows from list data
 - **Hierarchical Tables** - Create nested table structures with `{{#list}}...{{/list}}` blocks
+- **Repeating Sections** - Repeat paragraphs and tables once per list item with `{{#list}}...{{/list}}` in the document body
+- **Markdown Insertion** - Render Markdown (headings, lists, tables, code blocks) as Word content with `{{markdown key}}`
 - **Image Replacement** - Replace placeholder images with dynamic content
 - **Case-Insensitive Matching** - `{{Name}}`, `{{name}}`, and `{{NAME}}` all match the same data key
 - **Formatting Preservation** - Maintains Word formatting (bold, italic, fonts, colors, table borders)
@@ -119,6 +121,58 @@ Block markers support:
 - **Nested iteration** - Parent/child data hierarchies
 - **Data inheritance** - Child rows access both parent and child fields
 - **Empty handling** - Empty lists produce no rows
+
+## Repeating Sections
+
+Put `{{#list}}` and `{{/list}}` in paragraphs of their own in the document body
+(or a header or footer) to repeat everything between them, paragraphs and
+tables alike, once per item:
+
+```
+{{#groups}}
+{{name}}                                   <- a heading, for example
+| Field             | Type             |   <- an ordinary table, its rows
+| {{fields.name}}   | {{fields.type}}  |      repeating over each group's fields
+{{/groups}}
+```
+
+```elixir
+data = %{
+  "groups" => [
+    %{"name" => "Billing Provider", "fields" => [%{"name" => "npi", "type" => "string"}]},
+    %{"name" => "Patient", "fields" => [%{"name" => "dateOfBirth", "type" => "string"}]}
+  ]
+}
+```
+
+Each copy is rendered with the item's fields layered over the enclosing data,
+so it can use both (`{{name}}` and, say, `{{client.name}}`). Sections nest,
+conditionals inside a copy see the item's data, the list key may be a dotted
+path (`{{#report.groups}}`), and an empty or `nil` list removes the section.
+Inside tables, block markers keep their row-level meaning (see Hierarchical
+Tables).
+
+## Markdown Insertion
+
+A paragraph holding only `{{markdown key}}` is replaced by the Markdown in
+`key`, rendered as Word content: headings, paragraphs with bold, italic,
+strikethrough, inline code and links, nested ordered and unordered lists,
+code blocks, tables, block quotes and horizontal rules.
+
+```elixir
+Ootempl.render("template.docx", %{"guide" => File.read!("guide.md")}, "out.docx",
+  markdown: [
+    heading_1: "Heading2",          # map Markdown levels to the template's styles
+    table_header_fill: "0B2A4A",
+    table_header_color: "FFFFFF",
+    code_size: 17,                  # half-points
+    spacing_after: 120              # twentieths of a point
+  ]
+)
+```
+
+See `Ootempl.Markdown` for every option. Rendered Markdown is never read as
+placeholders, so it may contain `{{` freely.
 
 ## Documentation
 

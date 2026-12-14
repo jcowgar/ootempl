@@ -441,9 +441,11 @@ defmodule Ootempl do
   alias Ootempl.ConditionalRenderer
   alias Ootempl.Filters
   alias Ootempl.Image
+  alias Ootempl.Markdown
   alias Ootempl.Placeholder
   alias Ootempl.Relationships
   alias Ootempl.Replacement
+  alias Ootempl.Section
   alias Ootempl.Table
   alias Ootempl.Template
   alias Ootempl.TemplateInfo
@@ -836,7 +838,9 @@ defmodule Ootempl do
   def render(%Template{} = template, data, output_path, opts) do
     with :ok <- validate_output_path(output_path) do
       Filters.with_registry(Filters.resolve(opts[:filters]), fn ->
-        render_from_template(template, data, output_path)
+        Markdown.with_options(opts[:markdown], fn ->
+          render_from_template(template, data, output_path)
+        end)
       end)
     end
   end
@@ -851,7 +855,9 @@ defmodule Ootempl do
           # Process template and always cleanup temp directory, even on error
           result =
             Filters.with_registry(Filters.resolve(opts[:filters]), fn ->
-              process_template(temp_dir, data, output_path)
+              Markdown.with_options(opts[:markdown], fn ->
+                process_template(temp_dir, data, output_path)
+              end)
             end)
 
           cleanup_result = Archive.cleanup(temp_dir)
@@ -1243,9 +1249,8 @@ defmodule Ootempl do
   # - Load XML content
   # - Parse XML
   # - Normalize (collapse fragmented placeholders)
-  # - Process conditionals (FIRST - before tables and variables)
-  # - Process tables (if any)
-  # - Replace placeholders
+  # - Render the part (see `render_part/2`)
+  # - Replace images
   # - Serialize back to XML
   # - Save to disk
   @spec process_single_xml_file(Path.t(), String.t(), map()) :: :ok | {:error, term()}
@@ -1255,10 +1260,8 @@ defmodule Ootempl do
     with {:ok, xml_content} <- File.read(file_path),
          {:ok, xml_doc} <- Xml.parse(xml_content),
          normalized_doc = Normalizer.normalize(xml_doc),
-         {:ok, conditional_processed_doc} <- process_conditionals(normalized_doc, data),
-         {:ok, table_processed_doc} <- process_tables(conditional_processed_doc, data),
-         {:ok, replaced_doc} <- Replacement.replace_in_document(table_processed_doc, data),
-         {:ok, image_processed_doc} <- process_images(replaced_doc, data, temp_dir),
+         {:ok, rendered_doc} <- render_part(normalized_doc, data),
+         {:ok, image_processed_doc} <- process_images(rendered_doc, data, temp_dir),
          {:ok, modified_xml} <- Xml.serialize(image_processed_doc),
          :ok <- File.write(file_path, modified_xml) do
       :ok
@@ -1927,10 +1930,31 @@ defmodule Ootempl do
   # Processes an XML document through the full pipeline
   @spec process_xml_document(Xml.xml_element(), map()) :: {:ok, Xml.xml_element()} | {:error, term()}
   defp process_xml_document(xml_doc, data) do
-    with {:ok, conditional_processed} <- process_conditionals(xml_doc, data),
-         {:ok, table_processed} <- process_tables(conditional_processed, data),
-         {:ok, replaced} <- Replacement.replace_in_document(table_processed, data) do
-      process_images_in_memory(replaced, data)
+    with {:ok, rendered} <- render_part(xml_doc, data) do
+      process_images_in_memory(rendered, data)
+    end
+  end
+
+  # Renders the text content of a document part (body, header, footer, notes):
+  #
+  # 1. Set repeating sections aside, so the stages below never see content
+  #    that needs item-scoped data
+  # 2. Conditionals (before tables and placeholders, so removed content is
+  #    never processed)
+  # 3. Tables
+  # 4. Placeholders
+  # 5. Markdown (after placeholders, so rendered Markdown text is never read
+  #    as placeholders)
+  # 6. Repeating sections, each copy rendered by this same function with the
+  #    item's scoped data; rendered copies are not processed again
+  @spec render_part(Xml.xml_element(), map()) :: {:ok, Xml.xml_element()} | {:error, term()}
+  defp render_part(xml_doc, data) do
+    with {:ok, doc, sections} <- Section.extract(xml_doc),
+         {:ok, doc} <- process_conditionals(doc, data),
+         {:ok, doc} <- process_tables(doc, data),
+         {:ok, doc} <- Replacement.replace_in_document(doc, data),
+         {:ok, doc} <- Markdown.process(doc, data) do
+      Section.expand(doc, sections, data, &render_part/2)
     end
   end
 
