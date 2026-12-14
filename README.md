@@ -48,7 +48,7 @@ by adding `ootempl` to your list of dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:ootempl, "~> 0.1.0"}
+    {:ootempl, "~> 0.5.0"}
   ]
 end
 ```

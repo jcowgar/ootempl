@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+### Added
+- Repeating sections: `{{#list}}`...`{{/list}}` in paragraphs of their own in
+  the document body, a header or a footer repeat the paragraphs and tables
+  between them once per list item. Each copy renders with the item's fields
+  layered over the enclosing data, so conditionals, table rows, placeholders,
+  Markdown and nested sections inside it see the item. The list key may be a
+  dotted path; an empty or `nil` list removes the section
+- Markdown insertion: a paragraph holding only `{{markdown key}}` is replaced
+  by the Markdown in `key`, rendered as Word headings, paragraphs (bold,
+  italic, strikethrough, inline code, links, line breaks), nested lists, code
+  blocks, tables, block quotes and horizontal rules. Styles, colors, sizes and
+  spacing are set with the new `:markdown` option of `Ootempl.render/4`
+- New errors: `:section_marker_not_alone`, `:section_validation_failed`,
+  `:section_data_missing`, `:section_not_a_list`, `:section_item_not_a_map`,
+  `:markdown_marker_not_alone`, `:markdown_data_missing`,
+  `:markdown_not_a_string` and `:markdown_parse_failed`
+- `earmark_parser` dependency, for Markdown parsing
+
 ## [0.4.0] - 2026-10-07
 
 ### Added
